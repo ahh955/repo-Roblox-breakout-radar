@@ -1,57 +1,39 @@
-# Model and verification notes
+# Breakout Forecaster v3 notes
 
-This entry was implemented fresh from the supplied design and the competition's file I/O rules. It uses no names, creators, dates, or id-derived signals. Ids break exact ranking ties only. No per-case rules or stored outcomes are shipped.
+The model follows the written design: 45% pace/projection (equal halves), 25% trend (65% logarithmic slope, 35% rising-day share), 10% acceleration, 10% quality (equal favorites/session halves), and 10% data confidence. Spike penalties are 0.25 or 0.10; decay penalties are 0.30 or 0.10. The projection caps growth at 0.30, halves the rate every seven days, and caps each projected day at 25 times recent pace. Platform drift selects an empty list below 0.95, otherwise thresholds/caps of 0.55/4, 0.50/8, or 0.45/10 at the 1.15 and 1.35 boundaries. In the low bucket (0.95 through 1.15), take games at or above 0.55, at most 4, and fill to the top 2 if fewer than 2 qualify. In the middle bucket (above 1.15 through 1.35), take games at or above 0.50, at most 8; if exactly 8 games qualify before applying the cap, fill to 10 with the next-best games. With 9 or more qualifiers, retain the cap of 8. The top-3 fallback still applies only when no game reaches the middle- or high-bucket threshold.
 
-## Forecast
+The v3 spike exemption skips the unchanged 0.25/0.10 penalty only if the last occurrence of the observed maximum lies within the last 2 observed days, has two observed predecessors, and those predecessors are at least 0.4 times the peak and 0.4 times the immediately preceding day, respectively. Peaks on the first or second observed day cannot qualify. The other v3 changes are the low-bucket minimum of 2 and the exactly-8 middle-bucket fill described above. Acceleration remains 0.10; every other numeric constant is unchanged.
 
-Only games with total visits below 25,000 can be selected. History contains at most 14 available post-release days; pre-release padding is excluded. If daily counts exceed the recorded total, all counts are scaled by the same factor to reconcile them with visits.
+Rejected experiments recorded in the revised design were tested and NOT applied: the broad spike skip (peak in the last 2 days OR fewer than 7 observed days) reduced practice passes from 8/12 to 6/12; the always-3 low-bucket rule reduced the quiet average from 0.29 to 0.26. The 0.15 acceleration proposal was also rejected; this patch does not use it. These experiment outcomes are reported by the supplied specification, not new tuning runs.
 
-The daily level is the last-three-day mean, capped at twice the last-seven-day median. Full-history daily growth is log((last seven sum + 15) / (previous seven sum + 15)) / 7. With fewer than 14 days, the two consecutive halves are compared using their means and the distance between their centers, with growth shrunk by n/14 and pseudo-count enlarged by (14/n)^2. One day supplies no growth evidence.
+Actual kit checker results:
 
-Persistence uses an equivalent staying-power measure: the last-three-day mean divided by the largest count in the last seven available days, capped at one. This allows a smooth accelerating launch, including the short public example, to sustain growth. An adjacent-day ratio above three after adding the 15-visit smoothing prior, or persistence below 0.6, caps extrapolated growth at zero. Concentration alone never triggers that guard.
+| Case | Kind | Actual v3 | Expected prototype | Pass |
+| --- | --- | ---: | ---: | :---: |
+| ex1 | Example | 1.0000 | 1.0000 | Yes |
+| p01 | Quiet | 0.3869 | 0.3900 | No |
+| p02 | Quiet | 0.1952 | 0.2000 | No |
+| p03 | Quiet | 0.2961 | 0.3000 | No |
+| p04 | Normal | 0.2140 | 0.2100 | No |
+| p05 | Normal | 0.5585 | 0.5600 | Yes |
+| p06 | Normal | 0.5307 | 0.5300 | Yes |
+| p07 | Viral | 0.4171 | 0.4800 | Yes |
+| p08 | Viral | 0.9266 | 0.9300 | Yes |
+| p09 | Viral | 0.5239 | 0.5200 | Yes |
+| p10 | No breakout | 1.0000 | 1.0000 | Yes |
+| p11 | No breakout | 1.0000 | 1.0000 | Yes |
+| p12 | No breakout | 1.0000 | 1.0000 | Yes |
 
-Growth is multiplied by 0.65 and clipped to [-0.15, 0.30]. The next 30 days follow a constant effective geometric rate, summed analytically with expm1 for numerical stability. The first forecast day is one growth step after the current level. R is projected additional visits divided by (100,000 - current visits).
+Practice passes: 8/12 at the 0.4 bar: viral 3/3, no-breakout 3/3, normal 2/3, quiet 0/3. The example passes its 1.0 bar. After the final code correction, all 13 cases were rerun twice in separate processes and every output pair was byte-identical. Wall times including interpreter startup ranged from 0.0559 to 0.1081 seconds, well inside the 2-second cap. Each answer was scored with the kit checker from the kit directory. Local Python was 3.12.3; the source uses standard-library features supported by Python 3.13, but that interpreter was unavailable for local execution.
 
-The logistic score uses intercept -0.5, log(R) weight 1, persistence 0.6, normalized concentration 0.4, consistency 0.3, and quality 0.25. Nonpositive R has probability zero. Concentration is the maximum recent-day share rescaled from the flat 1/n baseline to [0,1]. Consistency is the fraction of adjacent history days that do not decrease. Raw quality is ((favorites + 10) / (visits + 200)) times average session minutes. A 200-bin empirical distribution over every game, including established games, maps its mid-bin percentile to [0.8, 1.25]. Tied quality values receive the same percentile.
+Verification also passed all five required process-level edge checks: empty games, all-zero history, missing fields, numbers as strings, and a single game. Thirteen focused spike checks cover both recent peak positions, both support inequalities and their exact 0.4 boundary, tied maxima, short observed histories, zero history, and unchanged 0.35/0.50 penalty boundaries. Thirty-four selection checks cover 0 through 12 qualifiers, the drift/threshold boundaries, low-bucket minimum 2 and maximum 4, exactly-8 fill, 9-or-more cap 8, high-bucket cap/fallback, and a single available candidate.
 
-## Gates and shortlist length
+Reconstructed section-9 histories gave A=0.4965, B=0, C=0, D=0.4698, E=0.5309: steady growth beats a spike, climbing beats fading, E at 24,999 visits is selected, and F at 25,000 is excluded. The specification provides approximate histories, so the reconstructed daily values are illustrative rather than an exact numerical fixture.
 
-Every game contributes its history growth rate to market drift, clipped individually to [-0.04, 0.04], then averaged with math.fsum. Short histories use the same evidence shrinkage as the individual forecast: missing days are not a prior week of observed zeros. Drift below -0.008 produces an empty list.
+One prototype expectation does not match the literal v3 rule: p07 scores 0.4171 versus expected 0.4800 (a shortfall greater than 0.05). Re-reading section 7(4) and inspecting the implementation found drift 1.232093817057849 and 11 games at or above 0.50. Because the rule says EXACTLY 8 qualifying games, not at least 8 and not 8 after truncation, p07 retains 8 picks and does not fill to 10. The implementation keeps that rule exactly as written; no threshold, weight, or other spec number was changed to chase the expected score. Every other checker result is within 0.05 of its prototype expectation.
 
-**Checker-driven parameter deviation:** the requested R >= 0.55 gate produced failing quiet-week scores on p01 and p02 and a failing p05 score after resolving the history and persistence definitions. A uniform R >= 0.85 gate passes all 13 public cases. This is the only final parameter change. Growth damping remains 0.65 and every logistic coefficient remains as specified. The adjustment reduces false positives without changing game-specific features or using case identifiers.
+Limits: future growth with no observable precursor cannot be forecast. Twelve simulated practice snapshots offer little evidence about performance on other weeks, and quiet weeks remain weak. The p07 expected score and the literal exactly-8 condition appear inconsistent; all spec numbers were retained. README.md was left unchanged because it does not state any of the three changed rules. The write-proof file remains in place.
 
-A candidate must have R >= 0.85 and probability >= 0.35. If the total probability of all gated candidates is below 0.5, nothing is emitted. Candidates sort by probability descending, R descending, then id ascending. The cap is min(10, max(3, ceil(1.3 * sum(top-ten gated probabilities)) + 1)). Only passing candidates are emitted, so the list can have fewer than three games.
+Two edge conventions deserve disclosure. With no established-game baseline, drift is neutral (1.0); a zero baseline followed by positive activity gives unbounded positive drift. These undefined divisions are not resolved in the design. Also, the design's claim that zero-history games are never selected conflicts with its unconditional fallback when nothing passes the threshold. The implementation preserves that explicit fallback, which can select a zero-history game in a small snapshot. Missing daily counts are zeros; unknown age uses a 14-day window. These conventions do not affect the 13 public checker results.
 
-## Public verification
-
-The kit's Node reference checker was run separately for every answer. ex1 emits exactly {"ranked":["g114"]}; its score is exactly 1. The practice bars supplied by the checker are all 0.4, including the three empty-outcome cases.
-
-| Case | Checker score | Result |
-| --- | ---: | --- |
-| ex1 | 1.0000 | pass |
-| p01 | 0.6131 | pass |
-| p02 | 0.6131 | pass |
-| p03 | 0.7654 | pass |
-| p04 | 0.5531 | pass |
-| p05 | 0.4935 | pass |
-| p06 | 0.4123 | pass |
-| p07 | 0.6294 | pass |
-| p08 | 0.7910 | pass |
-| p09 | 0.7314 | pass |
-| p10 | 1.0000 | pass, empty |
-| p11 | 1.0000 | pass, empty |
-| p12 | 1.0000 | pass, empty |
-
-Practice mean, excluding ex1: **0.7168667886**. p06 is near its bar, with only about 0.0123 margin.
-
-Every public case ran twice in separate Python 3.13 processes using /home/hatch/.local/python3.13/bin/python3.13. Output bytes matched in every pair; stdout and stderr were empty on successful runs. Individual wall times including interpreter startup ranged from **0.0494 to 0.0974 seconds**, comfortably below two seconds.
-
-The system python3 also processed all 13 files in directory mode and produced matching bytes. Additional checks covered an empty game list, all-zero counts, daily totals greater than visits, one-day and short records without creator, exclusion of release padding, and multiple files. Malformed JSON and nonstandard NaN/Infinity tokens exited nonzero with stderr and no stdout. Reversing record order and changing every name, creator, and snapshot date preserved the ranked answer on all public cases.
-
-## Limits
-
-These practice results are fitted development results, not a hidden-score estimate. The projection gate was selected using public feedback. The simulated hidden weeks may reward a different balance of precision and recall.
-
-Drift-gate separation is thin: the weakest observed quiet-week drift is approximately -0.00642, while the least negative empty-week drift is approximately -0.01033, around the -0.008 cutoff. A modest distribution shift can reverse an entire week's decision. New launches have little evidence, and games that only start growing after the snapshot cannot be reliably predicted.
-
-Probability calibration is conservative and heuristic, not an externally validated probability model. Constant geometric growth can still overstate persistence, while spike rejection and the stricter R gate can miss real breakouts. Engagement percentiles depend on the other games in each snapshot.
+Boundary fix verified: the exactly-8 fill already requires 1.15 < drift <= 1.35; main.py needed no edit. All 13 checker scores are unchanged (8/12 practice scores >= 0.4); two separate processes per case produced identical bytes in 0.0556-0.1772 seconds. Synthetic selection checks with exactly 8 games at confidence 0.60 produced 4 picks at drift 1.00 and 10 at drift 1.20, both deterministic in 0.0548-0.0588 seconds.

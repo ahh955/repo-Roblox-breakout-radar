@@ -1,27 +1,21 @@
-# Undervisited Radar: Rank the Next Roblox Breakout
+# Roblox Radar — Breakout Forecaster v2
 
-[![make.fun](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
-[![Rank](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/ahh955/repo-Roblox-breakout-radar/rank.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
-[![Reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/ahh955/repo-Roblox-breakout-radar/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+Ranks eligible Roblox games by their likelihood of reaching 100,000 total visits within 30 days. Python 3.13, standard library only; deterministic, offline, and independent of dates and clocks.
 
-A small deterministic Python forecaster for make.fun's simulated Roblox snapshots. It ranks games below 25,000 visits by their estimated chance of reaching 100,000 within 30 days. Recent level, sustained growth, engagement, and platform drift determine which games make the shortlist; weak weeks can return no picks.
+The v2 design combines recent median pace and a damped 30-day growth projection (45%), logarithmic trend and rise consistency (25%), lifetime-relative acceleration (10%), favorites and session quality (10%), and data confidence (10%). It subtracts spike and decay penalties, excludes games with 25,000 visits or more, and uses established-game platform drift to choose confidence thresholds and list lengths. All constants follow the supplied written design.
 
-Python 3.13, standard library only; also checked with the system Python 3. Run one snapshot with explicit file paths:
+Run with explicit paths:
 
 ```sh
 python3 main.py snapshot.in answer.out
 ```
 
-With no pair of path arguments, it reads sorted `*.in` files from `/input` and writes matching `<stem>.out` files under `/output`. Override those directories locally:
+With no arguments, reads every `.in` file in `/input` and writes matching `.out` files in `/output`. Override these directories with `MAKEFUN_INPUT_DIR` and `MAKEFUN_OUTPUT_DIR`. Successful runs print nothing; each output contains one compact JSON line such as `{"ranked":["g123"]}`. Malformed JSON produces a nonzero exit and a stderr diagnostic.
 
-```sh
-MAKEFUN_INPUT_DIR=examples/input MAKEFUN_OUTPUT_DIR=answers python3 main.py
-```
+[![Competition](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+[![Rank](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/ahh955/repo-Roblox-breakout-radar/rank.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+[![Reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/ahh955/repo-Roblox-breakout-radar/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
 
-Answers are compact JSON, such as `{"ranked":["g114"]}`. The program does not use stdin, print answers to stdout, access the network, or create runtime scratch files. Invalid JSON exits nonzero with a diagnostic on stderr.
-
-All 13 public cases pass the supplied checker. The 12 practice cases average **0.716867**; separate process runs produce identical bytes. See [NOTES.md](NOTES.md) for the model, its checker-driven projection gate adjustment, detailed results, and limitations.
-
-[Competition and bounty](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4) · [Try make.fun (referral)](https://make.fun/?ref=xsff4jzh)
+[make.fun referral](https://make.fun/?ref=xsff4jzh)
 
 MIT licensed.
